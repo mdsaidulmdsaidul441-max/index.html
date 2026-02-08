@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>BTCUSDT Live Chart</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- TradingView Lightweight Charts -->
+  <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      background-color: #0b0e11;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+
+    #chart {
+      width: 100%;
+      height: 100vh;
+    }
+
+    .header {
+      padding: 10px;
+      text-align: center;
+      background: #111;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">BTCUSDT • 1 Minute • Live Market</div>
+  <div id="chart"></div>
+
+  <script>
+    // Chart setup
+    const chart = LightweightCharts.createChart(document.getElementById('chart'), {
+      layout: {
+        background: { color: '#0b0e11' },
+        textColor: '#d1d4dc',
+      },
+      grid: {
+        vertLines: { color: '#1f2933' },
+        horzLines: { color: '#1f2933' },
+      },
+      timeScale: {
+        timeVisible: true,
+        secondsVisible: false,
+      },
+    });
+
+    const candleSeries = chart.addCandlestickSeries({
+      upColor: '#0ecb81',
+      downColor: '#f6465d',
+      borderUpColor: '#0ecb81',
+      borderDownColor: '#f6465d',
+      wickUpColor: '#0ecb81',
+      wickDownColor: '#f6465d',
+    });
+
+    // Load initial historical candles
+    fetch('https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=100')
+      .then(res => res.json())
+      .then(data => {
+        const candles = data.map(d => ({
+          time: d[0] / 1000,
+          open: parseFloat(d[1]),
+          high: parseFloat(d[2]),
+          low: parseFloat(d[3]),
+          close: parseFloat(d[4]),
+        }));
+        candleSeries.setData(candles);
+      });
+
+    // Live trade stream (per second movement)
+    const socket = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@trade');
+
+    let lastCandle = null;
+
+    socket.onmessage = (event) => {
+      const trade = JSON.parse(event.data);
+      const price = parseFloat(trade.p);
+      const time = Math.floor(trade.T / 60000) * 60;
+
+      if (!lastCandle || lastCandle.time !== time) {
+        lastCandle = {
+          time: time,
+          open: price,
+          high: price,
+          low: price,
+          close: price,
+        };
+      } else {
+        lastCandle.high = Math.max(lastCandle.high, price);
+        lastCandle.low = Math.min(lastCandle.low, price);
+        lastCandle.close = price;
+      }
+
+      candleSeries.update(lastCandle);
+    };
+  </script>
+
+</body>
+</html>
